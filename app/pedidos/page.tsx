@@ -16,6 +16,8 @@ type Order = {
   date: string
   phone?: string
   delivery?: string
+  deliveryMethod?: string
+  deliveryFee: number
 }
 
 const fmt = (n: number) => new Intl.NumberFormat('es-AR', {style:'currency',currency:'ARS',maximumFractionDigits:0}).format(n)
@@ -31,12 +33,13 @@ export default function Orders() {
   const [loading,setLoading]=useState(true)
   const [error,setError]=useState('')
   const [busy,setBusy]=useState('')
+  const [fees,setFees]=useState<Record<string,string>>({})
 
   async function loadOrders() {
     if(!supabase){setError('No se encontró la conexión con Supabase.');setLoading(false);return}
     setLoading(true);setError('')
     const {data,error:fetchError}=await supabase.from('orders').select(`
-      id,order_number,status,total,created_at,channel,delivery_notes,
+      id,order_number,status,total,subtotal,discount,delivery_fee,delivery_method,created_at,channel,delivery_notes,
       customers(display_name,phone,whatsapp),
       order_items(product_name_snapshot,quantity)
     `).order('created_at',{ascending:false})
@@ -50,7 +53,7 @@ export default function Orders() {
         items:items||'Pedido sin detalle',amount:Number(o.total||0),
         rawStatus:o.status,status:statusMap[o.status]||'Recibido',
         date:new Date(o.created_at).toLocaleString('es-AR'),
-        phone:customer?.whatsapp||customer?.phone||'',delivery:o.delivery_notes||''
+        phone:customer?.whatsapp||customer?.phone||'',delivery:o.delivery_notes||'',deliveryMethod:o.delivery_method,deliveryFee:Number(o.delivery_fee||0)
       }
     })
     setOrders(mapped);setLoading(false)
@@ -66,6 +69,17 @@ export default function Orders() {
     const {error}=await supabase.rpc(action==='confirm'?'admin_confirm_order':'admin_cancel_order',{p_order_id:o.rawId})
     if(error)setError(error.message)
     else await loadOrders()
+    setBusy('')
+  }
+
+  async function saveDeliveryFee(o:Order){
+    if(!supabase)return
+    const fee=Number(fees[o.rawId]??o.deliveryFee)
+    if(!Number.isFinite(fee)||fee<0){setError('Ingresá un costo de envío válido.');return}
+    setBusy(o.rawId);setError('')
+    const {error}=await supabase.rpc('admin_set_delivery_fee',{p_order_id:o.rawId,p_delivery_fee:fee})
+    if(error)setError(error.message)
+    else{setFees(v=>({...v,[o.rawId]:''}));await loadOrders()}
     setBusy('')
   }
   function whatsapp(o:Order){
@@ -85,6 +99,7 @@ export default function Orders() {
       <div className="order-top"><div><small>{o.id} · {o.date}</small><h2>{o.name}</h2></div><span className={`channel ${o.channel==='PDV'?'business':''}`}>{o.channel}</span></div>
       <p className="order-items">{o.items}</p>
       {o.delivery&&<p className="muted">{o.delivery}</p>}
+      {o.deliveryMethod==='delivery'&&<div style={{marginTop:10,padding:10,border:'1px solid #e8e2d9',borderRadius:10}}><small className="muted">Envío Uber Moto</small><div style={{display:'grid',gridTemplateColumns:'1fr auto',gap:8,marginTop:6}}><input type="number" min="0" step="1" placeholder="Costo real de Uber Moto" value={fees[o.rawId]??(o.deliveryFee?String(o.deliveryFee):'')} onChange={e=>setFees(v=>({...v,[o.rawId]:e.target.value}))}/><button className="save-order" disabled={busy===o.rawId} onClick={()=>saveDeliveryFee(o)}>Actualizar envío</button></div><small className="muted">{o.deliveryFee>0?'Costo cargado: '+fmt(o.deliveryFee):'Pendiente de cotización'} · El total se actualiza automáticamente</small></div>}
       <div className="order-bottom"><strong>{fmt(o.amount)}</strong><span className={`status ${o.status.replace(' ','-').toLowerCase()}`}>{o.status}</span></div>
       {(o.rawStatus==='received'||o.rawStatus==='awaiting_payment')&&<div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8,marginTop:10}}>
         <button className="save-order" disabled={busy===o.rawId} onClick={()=>changeStatus(o,'confirm')}>{busy===o.rawId?'Procesando…':'Confirmar pedido'}</button>
