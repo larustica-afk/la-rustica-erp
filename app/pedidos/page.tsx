@@ -12,7 +12,7 @@ type Order = {
   items: string
   amount: number
   rawStatus: string
-  status: 'Recibido' | 'Confirmado' | 'En producción' | 'Listo' | 'Entregado' | 'Cancelado'
+  status: 'Recibido' | 'Confirmado' | 'En producción' | 'Listo' | 'En camino' | 'Entregado' | 'Cancelado'
   date: string
   phone?: string
   delivery?: string
