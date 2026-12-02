@@ -83,8 +83,15 @@ export default function Orders() {
     setBusy('')
   }
   function whatsapp(o:Order){
-    const phone=(o.phone||'').replace(/\D/g,'')
-    const text=encodeURIComponent(`Hola ${o.name}! Pedido ${o.id} de La Rústica: ${o.items}. Total ${fmt(o.amount)}. ¡Gracias!`)
+    let phone=(o.phone||'').replace(/\D/g,'')
+    if(phone.length===10) phone='549'+phone
+    else if(phone.startsWith('0')) phone='54'+phone.slice(1)
+    const isDelivery=o.deliveryMethod==='delivery'
+    const hasFee=o.deliveryFee>0
+    const message=isDelivery&&!hasFee
+      ? `Hola ${o.name}!\n\nRecibimos tu pedido ${o.id} de La Rústica:\n${o.items}.\n\nEstamos cotizando el envío por Uber Moto. En breve te enviaremos otro mensaje con el costo del envío y el total final.\n\nPor favor, aguardá esa confirmación antes de realizar la transferencia.\n\n¡Gracias por elegir La Rústica!`
+      : `Hola ${o.name}!\n\nTu pedido ${o.id} de La Rústica está confirmado:\n${o.items}.\n\n${isDelivery?'Envío Uber Moto: '+fmt(o.deliveryFee):'Entrega: Retiro'}\n*TOTAL A PAGAR: ${fmt(o.amount)}*\n\nPodés realizar la transferencia al alias:\n*larustica.masamadre*\n\nUna vez realizada, no olvides enviarnos el comprobante por este WhatsApp para registrar el pago.\n\n¡Muchas gracias!`
+    const text=encodeURIComponent(message)
     window.open(phone?`https://wa.me/${phone}?text=${text}`:`https://wa.me/?text=${text}`,'_blank')
   }
 
@@ -105,7 +112,7 @@ export default function Orders() {
         <button className="save-order" disabled={busy===o.rawId} onClick={()=>changeStatus(o,'confirm')}>{busy===o.rawId?'Procesando…':'Confirmar pedido'}</button>
         <button className="wa-button" disabled={busy===o.rawId} onClick={()=>changeStatus(o,'cancel')}>Cancelar / liberar</button>
       </div>}
-      <button className="wa-button" onClick={()=>whatsapp(o)}>Compartir por WhatsApp ↗</button>
+      <button className="wa-button" onClick={()=>whatsapp(o)}>Enviar confirmación al cliente ↗</button>
     </article>)}</div>
     {!loading&&visible.length===0&&orders.length>0&&<div className="empty">No hay pedidos en este estado.</div>}
     <nav className="bottomnav"><Link href="/">⌂<span>Inicio</span></Link><a className="selected" href="/pedidos">▣<span>Pedidos</span></a><Link href="/catalogo">▤<span>Catálogo</span></Link><Link href="/clientes">♧<span>Clientes</span></Link></nav>
