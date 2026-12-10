@@ -12,7 +12,7 @@ type Order = {
   items: string
   amount: number
   rawStatus: string
-  status: 'Recibido' | 'Confirmando' | 'Entregando' | 'Cancelado'
+  status: 'Recibido' | 'Confirmando' | 'Enviado' | 'Cancelado'
   date: string
   phone?: string
   delivery?: string
@@ -23,8 +23,8 @@ type Order = {
 const fmt = (n: number) => new Intl.NumberFormat('es-AR', {style:'currency',currency:'ARS',maximumFractionDigits:0}).format(n)
 const statusMap: Record<string, Order['status']> = {
   received:'Recibido', awaiting_payment:'Recibido', confirmed:'Confirmando',
-  in_production:'Confirmando', ready:'Confirmando', out_for_delivery:'Entregando',
-  delivered:'Entregando', cancelled:'Cancelado'
+  in_production:'Confirmando', ready:'Confirmando', out_for_delivery:'Enviado',
+  delivered:'Enviado', cancelled:'Cancelado'
 }
 
 export default function Orders() {
@@ -75,13 +75,13 @@ export default function Orders() {
   async function advanceStatus(o:Order){
     if(!supabase)return
     const next:Record<string,{status:string,label:string}>={
-      confirmed:{status:'out_for_delivery',label:'Marcar como entregando'},
-      in_production:{status:'out_for_delivery',label:'Marcar como entregando'},
-      ready:{status:'out_for_delivery',label:'Marcar como entregando'}
+      confirmed:{status:'out_for_delivery',label:'Marcar como ENVIADO'},
+      in_production:{status:'out_for_delivery',label:'Marcar como ENVIADO'},
+      ready:{status:'out_for_delivery',label:'Marcar como ENVIADO'}
     }
     const step=next[o.rawStatus]
     if(!step)return
-    const question='¿Confirmás que el pedido pasa a estado Entregando?';
+    const question='¿Confirmás que el pedido fue ENVIADO?';
     if(!window.confirm(question))return
     setBusy(o.rawId);setError('')
     const {error}=await supabase.rpc('admin_update_order_status',{p_order_id:o.rawId,p_new_status:step.status})
@@ -116,7 +116,7 @@ export default function Orders() {
   return <main className="orders-shell">
     <header className="orders-header"><Link href="/" className="back">←</Link><div><div className="brand">LA RÚSTICA</div><div className="tag">Pedidos</div></div><button className="new-order" onClick={loadOrders}>↻ Actualizar</button></header>
     <div className="orders-intro"><p className="eyebrow">GESTIÓN COMERCIAL</p><h1>Pedidos</h1><p className="muted">Confirmá para descontar stock o cancelá para liberar la reserva.</p></div>
-    <div className="order-filters">{['Todos','Recibido','Confirmando','Entregando','Cancelado'].map(x=><button key={x} onClick={()=>setFilter(x)} className={filter===x?'active':''}>{x}</button>)}</div>
+    <div className="order-filters">{['Todos','Recibido','Confirmando','Enviado','Cancelado'].map(x=><button key={x} onClick={()=>setFilter(x)} className={filter===x?'active':''}>{x}</button>)}</div>
     {loading&&<div className="empty">Cargando pedidos…</div>}
     {error&&<div className="empty">{error}</div>}
     {!loading&&!error&&orders.length===0&&<div className="empty">Todavía no hay pedidos registrados.</div>}
@@ -126,7 +126,7 @@ export default function Orders() {
       {o.delivery&&<p className="muted">{o.delivery}</p>}
       {o.deliveryMethod==='delivery'&&<div style={{marginTop:10,padding:10,border:'1px solid #e8e2d9',borderRadius:10}}><small className="muted">Envío Uber Moto</small><div style={{display:'grid',gridTemplateColumns:'1fr auto',gap:8,marginTop:6}}><input type="number" min="0" step="1" placeholder="Costo real de Uber Moto" value={fees[o.rawId]??(o.deliveryFee?String(o.deliveryFee):'')} onChange={e=>setFees(v=>({...v,[o.rawId]:e.target.value}))}/><button className="save-order" disabled={busy===o.rawId} onClick={()=>saveDeliveryFee(o)}>Actualizar envío</button></div><small className="muted">{o.deliveryFee>0?'Costo cargado: '+fmt(o.deliveryFee):'Pendiente de cotización'} · El total se actualiza automáticamente</small></div>}
       <div className="order-bottom"><strong>{fmt(o.amount)}</strong><span className={`status ${o.status.replace(' ','-').toLowerCase()}`}>{o.status}</span></div>
-      {(['confirmed','in_production','ready'].includes(o.rawStatus))&&<button className="save-order" style={{width:'100%',marginTop:10}} disabled={busy===o.rawId} onClick={()=>advanceStatus(o)}>{busy===o.rawId?'Actualizando…':({'confirmed':'Marcar como entregando','in_production':'Marcar como entregando','ready':'Marcar como entregando'} as Record<string,string>)[o.rawStatus]}</button>}
+      {(['confirmed','in_production','ready'].includes(o.rawStatus))&&<button className="save-order" style={{width:'100%',marginTop:10}} disabled={busy===o.rawId} onClick={()=>advanceStatus(o)}>{busy===o.rawId?'Actualizando…':({'confirmed':'Marcar como ENVIADO','in_production':'Marcar como ENVIADO','ready':'Marcar como ENVIADO'} as Record<string,string>)[o.rawStatus]}</button>}
       {(o.rawStatus==='received'||o.rawStatus==='awaiting_payment')&&<div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8,marginTop:10}}>
         <button className="save-order" disabled={busy===o.rawId} onClick={()=>changeStatus(o,'confirm')}>{busy===o.rawId?'Procesando…':'Confirmar pedido'}</button>
         <button className="wa-button" disabled={busy===o.rawId} onClick={()=>changeStatus(o,'cancel')}>Cancelar / liberar</button>
